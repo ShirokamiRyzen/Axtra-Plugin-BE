@@ -1,0 +1,24 @@
+{
+  "id": "ytmusic",
+  "packageName": "io.github.axtraplugins.ryzumi.ytmusic",
+  "name": "YouTube Music",
+  "summary": {
+    "en": "Stream music, search songs, albums, artists, playlists, lyrics, and radio from YouTube Music in Axtra MP.",
+    "id": "Streaming musik, cari lagu, album, artis, playlist, lirik, dan radio dari YouTube Music di Axtra MP."
+  },
+  "description": {
+    "en": "YouTube Music network source plugin for Axtra MP built on axtra-network. Supports search (songs, artists, albums, playlists), home feed, radio queues, lyrics, YouTube/YT Music link resolution, direct HTTP audio streaming with multi-client fallback, and a built-in Settings & Diagnostics screen.",
+    "id": "Plugin sumber jaringan YouTube Music untuk Axtra MP berbasis axtra-network. Mendukung pencarian (lagu, artis, album, playlist), beranda, antrean radio, lirik, pemutaran tautan YouTube/YT Music, streaming audio HTTP langsung dengan fallback multi-client, serta halaman Pengaturan & Diagnostik bawaan."
+  },
+  "author": {
+    "name": "ShirokamiRyzen",
+    "github": "ShirokamiRyzen",
+    "url": "https://github.com/ShirokamiRyzen"
+  },
+  "repo": "ShirokamiRyzen/Axtra-YT_Music",
+  "scheme": "ytmusic",
+  "category": "streaming",
+  "tags": ["youtube-music", "streaming", "lyrics", "radio"],
+  "minAxtraVersion": 10,
+  "includePrereleases": false
+}

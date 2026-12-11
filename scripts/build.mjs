@@ -8,8 +8,11 @@ import {
 } from './lib/github.mjs';
 import {
   ALLOWED_CATEGORIES,
+  CATEGORY_LABELS,
   DEFAULT_PLUGINS_DIR,
+  normalizeLocalizedText,
   ROOT_DIR,
+  SUPPORTED_LOCALES,
   validateRegistry,
 } from './validate.mjs';
 
@@ -33,12 +36,15 @@ async function mapWithConcurrency(items, limit, fn) {
 }
 
 async function resolvePlugin(manifest, { offline = false } = {}) {
+  const summary = normalizeLocalizedText(manifest.summary);
+  const description = normalizeLocalizedText(manifest.description, null);
+
   const base = {
     id: manifest.id,
     packageName: manifest.packageName,
     name: manifest.name,
-    summary: manifest.summary,
-    description: manifest.description ?? null,
+    summary,
+    description,
     author: {
       name: manifest.author.name,
       github: manifest.author.github ?? null,
@@ -51,6 +57,7 @@ async function resolvePlugin(manifest, { offline = false } = {}) {
     releasesPageUrl: `https://github.com/${manifest.repo}/releases`,
     scheme: manifest.scheme ?? null,
     category: manifest.category,
+    categoryLabel: CATEGORY_LABELS[manifest.category] ?? { en: manifest.category, id: manifest.category },
     tags: manifest.tags ?? [],
     icon: manifest.icon ?? null,
     screenshots: manifest.screenshots ?? [],
@@ -94,7 +101,7 @@ async function resolvePlugin(manifest, { offline = false } = {}) {
 
   return {
     ...base,
-    description: base.description ?? repoInfo?.description ?? null,
+    description: base.description ?? normalizeLocalizedText(repoInfo?.description, null),
     license: base.license ?? repoInfo?.license ?? null,
     homepage: base.homepage ?? repoInfo?.homepage ?? null,
     stats: {
@@ -122,6 +129,7 @@ function toSummaryCard(plugin) {
     releasesPageUrl: plugin.releasesPageUrl,
     scheme: plugin.scheme,
     category: plugin.category,
+    categoryLabel: plugin.categoryLabel,
     tags: plugin.tags,
     icon: plugin.icon,
     license: plugin.license,
@@ -156,13 +164,13 @@ function buildLandingHtml(meta) {
 </head>
 <body>
   <h1>Axtra Plugin Registry API</h1>
-  <p>Static JSON backend for third-party Axtra APK plugins, auto-synced from GitHub Releases.</p>
-  <p class="meta">Plugins: <strong>${meta.pluginCount}</strong> &middot; Last updated: <code>${meta.generatedAt}</code></p>
+  <p>Static JSON backend for third-party Axtra APK plugins (en/id), auto-synced from GitHub Releases.</p>
+  <p class="meta">Plugins: <strong>${meta.pluginCount}</strong> &middot; Locales: <code>${meta.locales.join(', ')}</code> &middot; Last updated: <code>${meta.generatedAt}</code></p>
   <h2>Endpoints</h2>
   <ul>
     <li><a href="./v1/plugins.json"><code>/v1/plugins.json</code></a> &mdash; Plugin catalog index (lightweight cards + latest APK)</li>
     <li><code>/v1/plugins/&lt;id&gt;.json</code> &mdash; Full plugin detail + release history</li>
-    <li><a href="./v1/categories.json"><code>/v1/categories.json</code></a> &mdash; Categories and counts</li>
+    <li><a href="./v1/categories.json"><code>/v1/categories.json</code></a> &mdash; Categories (en/id labels) and counts</li>
     <li><a href="./v1/meta.json"><code>/v1/meta.json</code></a> &mdash; Registry metadata and sync timestamp</li>
   </ul>
 </body>
@@ -206,12 +214,20 @@ export async function buildRegistry({
 
   const categoriesPayload = {
     version: 1,
+    locales: SUPPORTED_LOCALES,
+    defaultLocale: 'en',
     generatedAt,
-    categories: Object.entries(categoryCounts).map(([id, count]) => ({ id, count })),
+    categories: Object.entries(categoryCounts).map(([id, count]) => ({
+      id,
+      label: CATEGORY_LABELS[id] ?? { en: id, id },
+      count,
+    })),
   };
 
   const catalogPayload = {
     version: 1,
+    locales: SUPPORTED_LOCALES,
+    defaultLocale: 'en',
     generatedAt,
     count: summaries.length,
     plugins: summaries,
@@ -219,6 +235,8 @@ export async function buildRegistry({
 
   const metaPayload = {
     version: 1,
+    locales: SUPPORTED_LOCALES,
+    defaultLocale: 'en',
     generatedAt,
     pluginCount: summaries.length,
     endpoints: {
@@ -244,7 +262,7 @@ export async function buildRegistry({
     ...resolved.map((plugin) =>
       fs.writeFile(
         path.join(detailDir, `${plugin.id}.json`),
-        JSON.stringify({ version: 1, generatedAt, plugin }, null, 2) + '\n',
+        JSON.stringify({ version: 1, locales: SUPPORTED_LOCALES, defaultLocale: 'en', generatedAt, plugin }, null, 2) + '\n',
         'utf8'
       )
     ),

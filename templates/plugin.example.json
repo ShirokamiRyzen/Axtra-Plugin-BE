@@ -2,8 +2,14 @@
   "id": "my-server",
   "packageName": "com.example.axtra.myserver",
   "name": "My Server",
-  "summary": "Stream lossless music directly from your personal server into Axtra.",
-  "description": "Connects Axtra to your self-hosted music server with support for FLAC streaming, playlists, albums, and search.",
+  "summary": {
+    "en": "Stream lossless music directly from your personal server into Axtra.",
+    "id": "Streaming musik lossless langsung dari server pribadimu ke Axtra."
+  },
+  "description": {
+    "en": "Connects Axtra to your self-hosted music server with support for FLAC streaming, playlists, albums, and search.",
+    "id": "Menghubungkan Axtra ke server musik pribadimu dengan dukungan streaming FLAC, playlist, album, dan pencarian."
+  },
   "author": {
     "name": "Your Name",
     "github": "your-github-username",
@@ -16,6 +22,6 @@
   "icon": "https://raw.githubusercontent.com/your-github-username/axtra-plugin-myserver/main/assets/icon.png",
   "screenshots": [],
   "license": "MIT",
-  "minAxtraVersion": 1,
+  "minAxtraVersion": 10,
   "includePrereleases": false
 }

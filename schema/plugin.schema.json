@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://axtra.dev/schemas/plugin.schema.json",
   "title": "Axtra Plugin Registry Entry",
-  "description": "Metadata manifest for a third-party Axtra Android APK plugin.",
+  "description": "Metadata manifest for a third-party Axtra Android APK plugin (supports en/id localization).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,6 +14,57 @@
     "repo",
     "category"
   ],
+  "$defs": {
+    "localizedSummary": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 160
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["en"],
+          "properties": {
+            "en": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 160
+            },
+            "id": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 160
+            }
+          }
+        }
+      ]
+    },
+    "localizedDescription": {
+      "oneOf": [
+        {
+          "type": "string",
+          "maxLength": 4000
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["en"],
+          "properties": {
+            "en": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 4000
+            }
+          }
+        }
+      ]
+    }
+  },
   "properties": {
     "id": {
       "type": "string",
@@ -35,15 +86,12 @@
       "description": "Human-readable display name shown in the Axtra Plugin Store."
     },
     "summary": {
-      "type": "string",
-      "minLength": 10,
-      "maxLength": 160,
-      "description": "Short one-line description displayed on plugin store cards."
+      "$ref": "#/$defs/localizedSummary",
+      "description": "Short one-line description displayed on plugin store cards (string or { en, id })."
     },
     "description": {
-      "type": "string",
-      "maxLength": 4000,
-      "description": "Detailed description shown on the plugin detail page."
+      "$ref": "#/$defs/localizedDescription",
+      "description": "Detailed description shown on the plugin detail page (string or { en, id })."
     },
     "author": {
       "type": "object",

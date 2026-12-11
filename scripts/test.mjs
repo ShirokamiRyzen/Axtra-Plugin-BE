@@ -5,13 +5,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRegistry } from './build.mjs';
 import { mapReleaseEntry } from './lib/github.mjs';
-import { ROOT_DIR, validateManifest, validateRegistry } from './validate.mjs';
+import {
+  normalizeLocalizedText,
+  ROOT_DIR,
+  validateManifest,
+  validateRegistry,
+} from './validate.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 assert.equal(path.resolve(__dirname, '..'), ROOT_DIR);
 
 async function runTests() {
-  // 1. Validate the official template manifest
+  // 1. Validate the official bilingual template manifest
   const templateRaw = await fs.readFile(
     path.join(ROOT_DIR, 'templates', 'plugin.example.json'),
     'utf8'
@@ -20,20 +25,31 @@ async function runTests() {
   const templateErrors = validateManifest(template, 'my-server.json');
   assert.deepEqual(templateErrors, [], `Template should be valid: ${templateErrors.join(', ')}`);
 
-  // 2. Reject invalid manifests
+  // 2. Validate plain-string summary fallback (backward compatible for EN-only PRs)
+  const plainStringManifest = {
+    ...template,
+    summary: 'Plain English summary without Indonesian translation.',
+    description: 'Plain English description.',
+  };
+  assert.deepEqual(validateManifest(plainStringManifest, 'my-server.json'), []);
+  assert.deepEqual(normalizeLocalizedText('Hello world'), { en: 'Hello world', id: 'Hello world' });
+  assert.deepEqual(normalizeLocalizedText({ en: 'Only EN' }), { en: 'Only EN', id: 'Only EN' });
+  assert.deepEqual(normalizeLocalizedText({ en: 'EN', id: 'ID' }), { en: 'EN', id: 'ID' });
+
+  // 3. Reject invalid manifests & unsupported locales
   const badErrors = validateManifest({
     id: 'Bad_ID',
     packageName: 'notapackage',
     name: 'A',
-    summary: 'Too short',
+    summary: { en: 'Short', fr: 'Unsupported locale' },
     author: { name: '' },
     repo: 'https://github.com/user/repo',
     category: 'unknown',
     extraField: true,
   });
-  assert.ok(badErrors.length >= 6, 'Should catch multiple schema violations');
+  assert.ok(badErrors.length >= 7, 'Should catch multiple schema & locale violations');
 
-  // 3. Test APK selection logic (prefers universal/arm64 over generic)
+  // 4. Test APK selection logic (prefers universal/arm64 over generic)
   const entry = mapReleaseEntry({
     id: 100,
     tag_name: 'v1.2.0',
@@ -64,7 +80,7 @@ async function runTests() {
   assert.equal(entry.primaryApk?.name, 'plugin-universal.apk');
   assert.equal(entry.assets.length, 2);
 
-  // 4. End-to-end offline build with a temporary plugin directory
+  // 5. End-to-end offline build with localized + plain-string manifests
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'axtra-plugin-be-'));
   try {
     const pluginsDir = path.join(tmpDir, 'plugins');
@@ -80,13 +96,25 @@ async function runTests() {
     assert.equal(built.pluginCount, 1);
 
     const catalog = JSON.parse(await fs.readFile(path.join(distDir, 'v1', 'plugins.json'), 'utf8'));
+    assert.deepEqual(catalog.locales, ['en', 'id']);
     assert.equal(catalog.count, 1);
     assert.equal(catalog.plugins[0].id, 'my-server');
+    assert.equal(typeof catalog.plugins[0].summary.en, 'string');
+    assert.equal(typeof catalog.plugins[0].summary.id, 'string');
+    assert.equal(catalog.plugins[0].categoryLabel.id, 'Server Pribadi');
 
     const detail = JSON.parse(
       await fs.readFile(path.join(distDir, 'v1', 'plugins', 'my-server.json'), 'utf8')
     );
     assert.equal(detail.plugin.packageName, 'com.example.axtra.myserver');
+    assert.equal(typeof detail.plugin.description.id, 'string');
+
+    const categories = JSON.parse(
+      await fs.readFile(path.join(distDir, 'v1', 'categories.json'), 'utf8')
+    );
+    const selfHosted = categories.categories.find((c) => c.id === 'self-hosted');
+    assert.equal(selfHosted?.count, 1);
+    assert.equal(selfHosted?.label.id, 'Server Pribadi');
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }

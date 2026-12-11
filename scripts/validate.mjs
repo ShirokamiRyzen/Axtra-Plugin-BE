@@ -7,15 +7,20 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
 export const DEFAULT_PLUGINS_DIR = path.join(ROOT_DIR, 'plugins');
 
-export const ALLOWED_CATEGORIES = new Set([
-  'streaming',
-  'self-hosted',
-  'lyrics',
-  'metadata',
-  'discovery',
-  'utility',
-  'other',
-]);
+export const SUPPORTED_LOCALES = ['en', 'id'];
+const ALLOWED_LOCALE_KEYS = new Set(SUPPORTED_LOCALES);
+
+export const CATEGORY_LABELS = {
+  streaming: { en: 'Streaming', id: 'Streaming' },
+  'self-hosted': { en: 'Self-Hosted', id: 'Server Pribadi' },
+  lyrics: { en: 'Lyrics', id: 'Lirik' },
+  metadata: { en: 'Metadata', id: 'Metadata' },
+  discovery: { en: 'Discovery', id: 'Eksplorasi' },
+  utility: { en: 'Utility', id: 'Utilitas' },
+  other: { en: 'Other', id: 'Lainnya' },
+};
+
+export const ALLOWED_CATEGORIES = new Set(Object.keys(CATEGORY_LABELS));
 
 const ALLOWED_KEYS = new Set([
   'id',
@@ -56,6 +61,61 @@ function isValidHttpsUrl(value) {
   }
 }
 
+function validateLocalizedField(value, fieldName, { minLength = 0, maxLength, required = false }, errors) {
+  if (value === undefined) {
+    if (required) {
+      errors.push(`Field "${fieldName}" is required (string or { en, id } object).`);
+    }
+    return;
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed.length < minLength || value.length > maxLength) {
+      errors.push(`Field "${fieldName}" must be ${minLength > 0 ? `${minLength}-` : 'at most '}${maxLength} chars.`);
+    }
+    return;
+  }
+
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const key of Object.keys(value)) {
+      if (!ALLOWED_LOCALE_KEYS.has(key)) {
+        errors.push(`Unknown locale "${fieldName}.${key}" (supported: ${SUPPORTED_LOCALES.join(', ')}).`);
+      }
+    }
+
+    if (typeof value.en !== 'string' || value.en.trim().length < minLength || value.en.length > maxLength) {
+      errors.push(`Field "${fieldName}.en" is required and must be ${minLength > 0 ? `${minLength}-` : 'at most '}${maxLength} chars.`);
+    }
+
+    if (value.id !== undefined) {
+      if (typeof value.id !== 'string' || value.id.trim().length < minLength || value.id.length > maxLength) {
+        errors.push(`Field "${fieldName}.id" must be ${minLength > 0 ? `${minLength}-` : 'at most '}${maxLength} chars.`);
+      }
+    }
+    return;
+  }
+
+  errors.push(`Field "${fieldName}" must be a string or a localized { en, id } object.`);
+}
+
+export function normalizeLocalizedText(value, fallback = null) {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed ? { en: trimmed, id: trimmed } : fallback;
+  }
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const en = typeof value.en === 'string' ? value.en.trim() : '';
+    const id = typeof value.id === 'string' ? value.id.trim() : '';
+    if (!en && !id) return fallback;
+    return {
+      en: en || id,
+      id: id || en,
+    };
+  }
+  return fallback;
+}
+
 export function validateManifest(manifest, filename = null) {
   const errors = [];
 
@@ -86,17 +146,11 @@ export function validateManifest(manifest, filename = null) {
     errors.push('Field "name" must be a string (2-64 chars).');
   }
 
-  // summary
-  if (typeof manifest.summary !== 'string' || manifest.summary.trim().length < 10 || manifest.summary.length > 160) {
-    errors.push('Field "summary" must be a string (10-160 chars).');
-  }
+  // summary (string or { en, id })
+  validateLocalizedField(manifest.summary, 'summary', { minLength: 10, maxLength: 160, required: true }, errors);
 
-  // description (optional)
-  if (manifest.description !== undefined) {
-    if (typeof manifest.description !== 'string' || manifest.description.length > 4000) {
-      errors.push('Field "description" must be a string (max 4000 chars).');
-    }
-  }
+  // description (optional string or { en, id })
+  validateLocalizedField(manifest.description, 'description', { minLength: 0, maxLength: 4000, required: false }, errors);
 
   // author
   if (!manifest.author || typeof manifest.author !== 'object' || Array.isArray(manifest.author)) {
