@@ -116,7 +116,7 @@ export function normalizeLocalizedText(value, fallback = null) {
   return fallback;
 }
 
-export function validateManifest(manifest, filename = null) {
+export function validateManifest(manifest, filename = null, ownerDir = null) {
   const errors = [];
 
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
@@ -177,6 +177,22 @@ export function validateManifest(manifest, filename = null) {
   // repo
   if (typeof manifest.repo !== 'string' || !REPO_RE.test(manifest.repo)) {
     errors.push('Field "repo" must be in "owner/repo" format (e.g. "user/axtra-plugin").');
+  } else if (ownerDir) {
+    if (!GITHUB_USER_RE.test(ownerDir)) {
+      errors.push(`Folder name "${ownerDir}" must be a valid GitHub username.`);
+    } else {
+      const repoOwner = manifest.repo.split('/')[0];
+      if (repoOwner.toLowerCase() !== ownerDir.toLowerCase()) {
+        errors.push(`Folder "${ownerDir}/" must match repository owner "${repoOwner}".`);
+      }
+      if (
+        manifest.author &&
+        typeof manifest.author.github === 'string' &&
+        manifest.author.github.toLowerCase() !== ownerDir.toLowerCase()
+      ) {
+        errors.push(`Folder "${ownerDir}/" must match author.github "${manifest.author.github}".`);
+      }
+    }
   }
 
   // scheme (optional)
@@ -275,24 +291,58 @@ export async function loadAllManifests(pluginsDir = DEFAULT_PLUGINS_DIR) {
     throw err;
   }
 
-  const jsonFiles = entries
+  const results = [];
+
+  // Reject any JSON placed directly under plugins/ instead of plugins/<github-username>/<id>.json
+  const rootJsonFiles = entries
     .filter((e) => e.isFile() && e.name.endsWith('.json'))
     .map((e) => e.name)
     .sort();
 
-  const results = [];
-  for (const file of jsonFiles) {
-    const filePath = path.join(pluginsDir, file);
-    const raw = await fs.readFile(filePath, 'utf8');
-    let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch (err) {
-      results.push({ file, filePath, manifest: null, parseError: `Invalid JSON: ${err.message}` });
-      continue;
-    }
-    results.push({ file, filePath, manifest: parsed, parseError: null });
+  for (const file of rootJsonFiles) {
+    results.push({
+      file,
+      ownerDir: null,
+      filePath: path.join(pluginsDir, file),
+      manifest: null,
+      parseError: `Manifest must be placed inside a GitHub username folder: "plugins/<github-username>/${file}".`,
+    });
   }
+
+  const ownerDirs = entries
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+    .map((e) => e.name)
+    .sort();
+
+  for (const ownerDir of ownerDirs) {
+    const ownerPath = path.join(pluginsDir, ownerDir);
+    const subEntries = await fs.readdir(ownerPath, { withFileTypes: true });
+    const jsonFiles = subEntries
+      .filter((e) => e.isFile() && e.name.endsWith('.json'))
+      .map((e) => e.name)
+      .sort();
+
+    for (const file of jsonFiles) {
+      const relFile = `${ownerDir}/${file}`;
+      const filePath = path.join(ownerPath, file);
+      const raw = await fs.readFile(filePath, 'utf8');
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (err) {
+        results.push({
+          file: relFile,
+          ownerDir,
+          filePath,
+          manifest: null,
+          parseError: `Invalid JSON: ${err.message}`,
+        });
+        continue;
+      }
+      results.push({ file: relFile, ownerDir, filePath, manifest: parsed, parseError: null });
+    }
+  }
+
   return results;
 }
 
@@ -314,7 +364,7 @@ export async function validateRegistry({
       continue;
     }
 
-    const errors = validateManifest(item.manifest, item.file);
+    const errors = validateManifest(item.manifest, item.file, item.ownerDir);
     if (errors.length > 0) {
       for (const e of errors) allErrors.push(`[${item.file}] ${e}`);
       continue;

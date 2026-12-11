@@ -19,7 +19,7 @@
   "scheme": "myserver",
   "category": "self-hosted",
   "tags": ["flac", "self-hosted"],
-  "icon": "https://raw.githubusercontent.com/your-github-username/axtra-plugin-myserver/main/assets/icon.png",
+  "icon": "https://plugin.axtramp.app/icons/your-github-username/my-server.svg",
   "screenshots": [],
   "license": "MIT",
   "minAxtraVersion": 10,

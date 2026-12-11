@@ -22,8 +22,12 @@ async function runTests() {
     'utf8'
   );
   const template = JSON.parse(templateRaw);
-  const templateErrors = validateManifest(template, 'my-server.json');
+  const templateErrors = validateManifest(template, 'my-server.json', 'your-github-username');
   assert.deepEqual(templateErrors, [], `Template should be valid: ${templateErrors.join(', ')}`);
+
+  // Reject mismatched GitHub username folder
+  const mismatchErrors = validateManifest(template, 'my-server.json', 'other-user');
+  assert.ok(mismatchErrors.length >= 1, 'Should reject manifest placed in wrong GitHub username folder');
 
   // 2. Validate plain-string summary fallback (backward compatible for EN-only PRs)
   const plainStringManifest = {
@@ -80,17 +84,24 @@ async function runTests() {
   assert.equal(entry.primaryApk?.name, 'plugin-universal.apk');
   assert.equal(entry.assets.length, 2);
 
-  // 5. End-to-end offline build with localized + plain-string manifests
+  // 5. End-to-end offline build with nested plugins/<github-username>/<id>.json
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'axtra-plugin-be-'));
   try {
     const pluginsDir = path.join(tmpDir, 'plugins');
+    const ownerDir = path.join(pluginsDir, 'your-github-username');
     const distDir = path.join(tmpDir, 'dist');
-    await fs.mkdir(pluginsDir, { recursive: true });
-    await fs.writeFile(path.join(pluginsDir, 'my-server.json'), templateRaw, 'utf8');
+    await fs.mkdir(ownerDir, { recursive: true });
+    await fs.writeFile(path.join(ownerDir, 'my-server.json'), templateRaw, 'utf8');
 
     const validation = await validateRegistry({ pluginsDir, verifyGitHub: false });
     assert.equal(validation.ok, true);
     assert.equal(validation.count, 1);
+
+    // Also verify root-level plugins/<id>.json is rejected
+    await fs.writeFile(path.join(pluginsDir, 'stray.json'), templateRaw, 'utf8');
+    const strayValidation = await validateRegistry({ pluginsDir, verifyGitHub: false });
+    assert.equal(strayValidation.ok, false);
+    await fs.rm(path.join(pluginsDir, 'stray.json'));
 
     const built = await buildRegistry({ pluginsDir, distDir, offline: true });
     assert.equal(built.pluginCount, 1);
