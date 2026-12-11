@@ -248,9 +248,21 @@ export async function buildRegistry({
 
   const v1Dir = path.join(distDir, 'v1');
   const detailDir = path.join(v1Dir, 'plugins');
+  const iconsSrcDir = path.join(ROOT_DIR, 'icons');
+  const iconsDistDir = path.join(distDir, 'icons');
 
   await fs.rm(distDir, { recursive: true, force: true });
   await fs.mkdir(detailDir, { recursive: true });
+
+  // Copy static plugin icons if icons/ directory exists
+  try {
+    const stat = await fs.stat(iconsSrcDir);
+    if (stat.isDirectory()) {
+      await fs.cp(iconsSrcDir, iconsDistDir, { recursive: true });
+    }
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
 
   await Promise.all([
     fs.writeFile(path.join(distDir, '.nojekyll'), '', 'utf8'),

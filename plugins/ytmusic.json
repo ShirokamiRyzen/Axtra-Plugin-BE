@@ -19,6 +19,7 @@
   "scheme": "ytmusic",
   "category": "streaming",
   "tags": ["youtube-music", "streaming", "lyrics", "radio"],
+  "icon": "https://plugin.axtramp.app/icons/ytmusic.svg",
   "minAxtraVersion": 10,
   "includePrereleases": false
 }
