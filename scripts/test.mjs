@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildRegistry } from './build.mjs';
+import { mapReleaseEntry } from './lib/github.mjs';
+import { ROOT_DIR, validateManifest, validateRegistry } from './validate.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+assert.equal(path.resolve(__dirname, '..'), ROOT_DIR);
+
+async function runTests() {
+  // 1. Validate the official template manifest
+  const templateRaw = await fs.readFile(
+    path.join(ROOT_DIR, 'templates', 'plugin.example.json'),
+    'utf8'
+  );
+  const template = JSON.parse(templateRaw);
+  const templateErrors = validateManifest(template, 'my-server.json');
+  assert.deepEqual(templateErrors, [], `Template should be valid: ${templateErrors.join(', ')}`);
+
+  // 2. Reject invalid manifests
+  const badErrors = validateManifest({
+    id: 'Bad_ID',
+    packageName: 'notapackage',
+    name: 'A',
+    summary: 'Too short',
+    author: { name: '' },
+    repo: 'https://github.com/user/repo',
+    category: 'unknown',
+    extraField: true,
+  });
+  assert.ok(badErrors.length >= 6, 'Should catch multiple schema violations');
+
+  // 3. Test APK selection logic (prefers universal/arm64 over generic)
+  const entry = mapReleaseEntry({
+    id: 100,
+    tag_name: 'v1.2.0',
+    name: 'v1.2.0',
+    body: 'Initial release',
+    html_url: 'https://github.com/example/plugin/releases/tag/v1.2.0',
+    published_at: '2026-01-01T00:00:00Z',
+    prerelease: false,
+    assets: [
+      {
+        id: 1,
+        name: 'plugin-armeabi-v7a.apk',
+        size: 1024,
+        browser_download_url: 'https://example.com/v7a.apk',
+        download_count: 5,
+        content_type: 'application/vnd.android.package-archive',
+      },
+      {
+        id: 2,
+        name: 'plugin-universal.apk',
+        size: 2048,
+        browser_download_url: 'https://example.com/universal.apk',
+        download_count: 10,
+        content_type: 'application/vnd.android.package-archive',
+      },
+    ],
+  });
+  assert.equal(entry.primaryApk?.name, 'plugin-universal.apk');
+  assert.equal(entry.assets.length, 2);
+
+  // 4. End-to-end offline build with a temporary plugin directory
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'axtra-plugin-be-'));
+  try {
+    const pluginsDir = path.join(tmpDir, 'plugins');
+    const distDir = path.join(tmpDir, 'dist');
+    await fs.mkdir(pluginsDir, { recursive: true });
+    await fs.writeFile(path.join(pluginsDir, 'my-server.json'), templateRaw, 'utf8');
+
+    const validation = await validateRegistry({ pluginsDir, verifyGitHub: false });
+    assert.equal(validation.ok, true);
+    assert.equal(validation.count, 1);
+
+    const built = await buildRegistry({ pluginsDir, distDir, offline: true });
+    assert.equal(built.pluginCount, 1);
+
+    const catalog = JSON.parse(await fs.readFile(path.join(distDir, 'v1', 'plugins.json'), 'utf8'));
+    assert.equal(catalog.count, 1);
+    assert.equal(catalog.plugins[0].id, 'my-server');
+
+    const detail = JSON.parse(
+      await fs.readFile(path.join(distDir, 'v1', 'plugins', 'my-server.json'), 'utf8')
+    );
+    assert.equal(detail.plugin.packageName, 'com.example.axtra.myserver');
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+
+  console.log('All tests passed!');
+}
+
+await runTests();

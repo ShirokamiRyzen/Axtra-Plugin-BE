@@ -1,0 +1,17 @@
+{
+  "name": "axtra-plugin-be",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Git-based plugin registry and static JSON API for Axtra third-party APK plugins.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "validate": "node scripts/validate.mjs",
+    "validate:github": "node scripts/validate.mjs --verify-github",
+    "build": "node scripts/build.mjs",
+    "build:offline": "node scripts/build.mjs --offline",
+    "test": "node scripts/test.mjs"
+  }
+}

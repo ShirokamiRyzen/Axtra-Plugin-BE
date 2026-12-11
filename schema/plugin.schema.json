@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axtra.dev/schemas/plugin.schema.json",
+  "title": "Axtra Plugin Registry Entry",
+  "description": "Metadata manifest for a third-party Axtra Android APK plugin.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "packageName",
+    "name",
+    "summary",
+    "author",
+    "repo",
+    "category"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "minLength": 2,
+      "maxLength": 48,
+      "description": "Unique kebab-case plugin identifier (must match filename plugins/<id>.json)."
+    },
+    "packageName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$",
+      "maxLength": 128,
+      "description": "Android applicationId / package name of the plugin APK."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 64,
+      "description": "Human-readable display name shown in the Axtra Plugin Store."
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 160,
+      "description": "Short one-line description displayed on plugin store cards."
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 4000,
+      "description": "Detailed description shown on the plugin detail page."
+    },
+    "author": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "github": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$",
+      "description": "Public GitHub repository in 'owner/repo' format where APK releases are published."
+    },
+    "scheme": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9+.-]*$",
+      "maxLength": 32,
+      "description": "Axtra NetworkSource URI scheme declared in AndroidManifest (frb.axtra.network.scheme)."
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "streaming",
+        "self-hosted",
+        "lyrics",
+        "metadata",
+        "discovery",
+        "utility",
+        "other"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+$",
+        "minLength": 2,
+        "maxLength": 24
+      }
+    },
+    "icon": {
+      "type": "string",
+      "format": "uri",
+      "description": "HTTPS URL to a square PNG/WebP/SVG icon image."
+    },
+    "screenshots": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "format": "uri"
+      }
+    },
+    "license": {
+      "type": "string",
+      "maxLength": 32,
+      "description": "SPDX license identifier (e.g., MIT, GPL-3.0, Apache-2.0)."
+    },
+    "homepage": {
+      "type": "string",
+      "format": "uri"
+    },
+    "minAxtraVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Minimum Axtra app versionCode required by this plugin."
+    },
+    "includePrereleases": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether prerelease GitHub releases can be selected as latest when no stable release exists."
+    },
+    "apkPattern": {
+      "type": "string",
+      "maxLength": 100,
+      "description": "Optional case-insensitive regex to select the primary APK asset (defaults to 'universal|arm64')."
+    }
+  }
+}
