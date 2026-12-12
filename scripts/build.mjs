@@ -19,6 +19,37 @@ import {
 const DEFAULT_DIST_DIR = path.join(ROOT_DIR, 'dist');
 const CONCURRENCY = 5;
 
+export function parseVerifiedPublishers(raw = process.env.VERIFIED_PLUGIN_PUBLISHER) {
+  if (!raw) return new Set();
+  if (raw instanceof Set) {
+    return new Set(
+      [...raw]
+        .map((entry) => String(entry).trim().replace(/^@/, '').toLowerCase())
+        .filter(Boolean)
+    );
+  }
+  if (Array.isArray(raw)) {
+    return new Set(
+      raw
+        .map((entry) => String(entry).trim().replace(/^@/, '').toLowerCase())
+        .filter(Boolean)
+    );
+  }
+  return new Set(
+    String(raw)
+      .split(/[\r\n,\s]+/)
+      .map((entry) => entry.trim().replace(/^@/, '').toLowerCase())
+      .filter(Boolean)
+  );
+}
+
+function isVerifiedPublisher(manifest, verifiedPublishers) {
+  if (!verifiedPublishers || verifiedPublishers.size === 0) return false;
+  const repoOwner = typeof manifest.repo === 'string' ? manifest.repo.split('/')[0] : '';
+  const publisher = (manifest.author?.github || repoOwner || '').trim().toLowerCase();
+  return Boolean(publisher) && verifiedPublishers.has(publisher);
+}
+
 async function mapWithConcurrency(items, limit, fn) {
   const results = new Array(items.length);
   let cursor = 0;
@@ -35,7 +66,7 @@ async function mapWithConcurrency(items, limit, fn) {
   return results;
 }
 
-async function resolvePlugin(manifest, { offline = false } = {}) {
+async function resolvePlugin(manifest, { offline = false, verifiedPublishers = new Set() } = {}) {
   const summary = normalizeLocalizedText(manifest.summary);
   const description = normalizeLocalizedText(manifest.description, null);
 
@@ -52,6 +83,7 @@ async function resolvePlugin(manifest, { offline = false } = {}) {
         manifest.author.url ??
         (manifest.author.github ? `https://github.com/${manifest.author.github}` : null),
     },
+    is_verified_publisher: isVerifiedPublisher(manifest, verifiedPublishers),
     repo: manifest.repo,
     repoUrl: `https://github.com/${manifest.repo}`,
     releasesPageUrl: `https://github.com/${manifest.repo}/releases`,
@@ -124,6 +156,7 @@ function toSummaryCard(plugin) {
     name: plugin.name,
     summary: plugin.summary,
     author: plugin.author,
+    is_verified_publisher: plugin.is_verified_publisher,
     repo: plugin.repo,
     repoUrl: plugin.repoUrl,
     releasesPageUrl: plugin.releasesPageUrl,
@@ -182,6 +215,7 @@ export async function buildRegistry({
   pluginsDir = DEFAULT_PLUGINS_DIR,
   distDir = DEFAULT_DIST_DIR,
   offline = false,
+  verifiedPublishers = process.env.VERIFIED_PLUGIN_PUBLISHER,
 } = {}) {
   const validation = await validateRegistry({ pluginsDir, verifyGitHub: false });
   if (!validation.ok) {
@@ -190,10 +224,12 @@ export async function buildRegistry({
     throw err;
   }
 
+  const verifiedPublisherSet = parseVerifiedPublishers(verifiedPublishers);
+
   const resolved = await mapWithConcurrency(
     validation.manifests,
     CONCURRENCY,
-    (manifest) => resolvePlugin(manifest, { offline })
+    (manifest) => resolvePlugin(manifest, { offline, verifiedPublishers: verifiedPublisherSet })
   );
 
   // Sort by latest release date descending, then alphabetically by name.

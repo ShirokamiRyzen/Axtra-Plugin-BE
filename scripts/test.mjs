@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildRegistry } from './build.mjs';
+import { buildRegistry, parseVerifiedPublishers } from './build.mjs';
 import { mapReleaseEntry } from './lib/github.mjs';
 import {
   normalizeLocalizedText,
@@ -103,13 +103,14 @@ async function runTests() {
     assert.equal(strayValidation.ok, false);
     await fs.rm(path.join(pluginsDir, 'stray.json'));
 
-    const built = await buildRegistry({ pluginsDir, distDir, offline: true });
+    const built = await buildRegistry({ pluginsDir, distDir, offline: true, verifiedPublishers: '' });
     assert.equal(built.pluginCount, 1);
 
     const catalog = JSON.parse(await fs.readFile(path.join(distDir, 'v1', 'plugins.json'), 'utf8'));
     assert.deepEqual(catalog.locales, ['en', 'id']);
     assert.equal(catalog.count, 1);
     assert.equal(catalog.plugins[0].id, 'my-server');
+    assert.equal(catalog.plugins[0].is_verified_publisher, false);
     assert.equal(typeof catalog.plugins[0].summary.en, 'string');
     assert.equal(typeof catalog.plugins[0].summary.id, 'string');
     assert.equal(catalog.plugins[0].categoryLabel.id, 'Server Pribadi');
@@ -118,7 +119,26 @@ async function runTests() {
       await fs.readFile(path.join(distDir, 'v1', 'plugins', 'my-server.json'), 'utf8')
     );
     assert.equal(detail.plugin.packageName, 'com.example.axtra.myserver');
+    assert.equal(detail.plugin.is_verified_publisher, false);
     assert.equal(typeof detail.plugin.description.id, 'string');
+
+    // 6. Verified publisher matching (newline-separated env var, case-insensitive)
+    const parsedVerified = parseVerifiedPublishers('ShirokamiRyzen\nfahrez182\n');
+    assert.equal(parsedVerified.has('shirokamiryzen'), true);
+    assert.equal(parsedVerified.has('fahrez182'), true);
+
+    await buildRegistry({
+      pluginsDir,
+      distDir,
+      offline: true,
+      verifiedPublishers: 'ShirokamiRyzen\nYOUR-GITHUB-USERNAME\nfahrez182',
+    });
+    const verifiedCatalog = JSON.parse(await fs.readFile(path.join(distDir, 'v1', 'plugins.json'), 'utf8'));
+    assert.equal(verifiedCatalog.plugins[0].is_verified_publisher, true);
+    const verifiedDetail = JSON.parse(
+      await fs.readFile(path.join(distDir, 'v1', 'plugins', 'my-server.json'), 'utf8')
+    );
+    assert.equal(verifiedDetail.plugin.is_verified_publisher, true);
 
     const categories = JSON.parse(
       await fs.readFile(path.join(distDir, 'v1', 'categories.json'), 'utf8')
